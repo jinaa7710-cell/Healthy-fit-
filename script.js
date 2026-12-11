@@ -13,9 +13,6 @@ const store = {
   set(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); }
     catch (e) { console.warn("Storage failed", e); }
-  },
-  remove(key) {
-    try { localStorage.removeItem(key); } catch {}
   }
 };
 
@@ -46,10 +43,7 @@ let fontScale  = store.get("hf_fontScale", 100);
 let chartRange = "week";
 let weightChart = null;
 
-let cycle = store.get("hf_cycle", {
-  lastStart: null, lastEnd: null,
-  cycleLength: 28, periodLength: 5, history: []
-});
+let cycle = store.get("hf_cycle", { lastStart: null, lastEnd: null, cycleLength: 28, periodLength: 5, history: [] });
 
 let habits = store.get("hf_habits", ["💊 Vitamins","🧴 Skincare","😴 Sleep 8h","🧘 Stretch"]);
 let habitDoneDate = store.get("hf_habitDate", null);
@@ -63,6 +57,12 @@ let streak = store.get("hf_streak", { count: 0, lastDate: null });
 
 let waterDate = store.get("hf_water_date", localDateKey());
 let water = store.get("hf_water", 0);
+
+// NEW MEAL HISTORY LOG
+let mealsHistory = store.get("hf_meals_history", []);
+let todayMeals = { date: localDateKey(), breakfast: [], snack1: [], lunch: [], snack2: [], dinner: [], imgs: {} };
+
+let infusedWater = store.get("hf_infused", { date: null, type: "Lemon & Mint", target: 1000, amount: 0 });
 
 let undoState = null;
 let undoTimer = null;
@@ -108,14 +108,31 @@ function animateNumber(el, to) {
   if (waterDate !== today) { water = 0; waterDate = today; store.set("hf_water", water); store.set("hf_water_date", waterDate); }
   if (habitDoneDate !== today) { habitDone = []; habitDoneDate = today; store.set("hf_habitDone", habitDone); store.set("hf_habitDate", habitDoneDate); }
   if (symptomsDate !== today) { symptomsToday = []; symptomsDate = today; store.set("hf_symToday", symptomsToday); store.set("hf_symDate", symptomsDate); }
+  if (infusedWater.date !== today) { infusedWater.amount = 0; infusedWater.date = today; store.set("hf_infused", infusedWater); }
+  
+  // Load today's meals from history if they exist, otherwise create fresh
+  const existingMeal = mealsHistory.find(m => m.date === today);
+  if (existingMeal) {
+    todayMeals = JSON.parse(JSON.stringify(existingMeal));
+  } else {
+    todayMeals = { date: today, breakfast: [], snack1: [], lunch: [], snack2: [], dinner: [], imgs: {} };
+  }
 })();
+
+function saveMeals() {
+  const idx = mealsHistory.findIndex(m => m.date === todayMeals.date);
+  if (idx > -1) {
+    mealsHistory[idx] = JSON.parse(JSON.stringify(todayMeals));
+  } else {
+    mealsHistory.push(JSON.parse(JSON.stringify(todayMeals)));
+  }
+  store.set("hf_meals_history", mealsHistory);
+}
 
 /* ============ THEME ============ */
 function applyTheme(key) {
   const theme = THEMES[key] || THEMES.sakura;
-  Object.entries(theme.vars).forEach(([p,v]) =>
-    document.documentElement.style.setProperty(p, v)
-  );
+  Object.entries(theme.vars).forEach(([p,v]) => document.documentElement.style.setProperty(p, v));
   document.documentElement.style.colorScheme = LIGHT_THEMES.includes(key) ? "light" : "dark";
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme.vars["--accent"]);
@@ -137,7 +154,6 @@ function initTheme() {
 
 function renderThemeGrid() {
   const grid = $("themeGrid");
-  if (!grid) return;
   grid.innerHTML = "";
   Object.entries(THEMES).forEach(([key, theme]) => {
     const b = document.createElement("button");
@@ -145,7 +161,6 @@ function renderThemeGrid() {
     b.className = "theme-card" + (key === themeKey ? " active" : "");
     b.style.background = theme.vars["--surface"];
     b.style.color = theme.vars["--text"];
-    b.setAttribute("aria-pressed", String(key === themeKey));
     b.innerHTML = `
       <span class="swatches">
         <span style="background:${theme.vars["--accent"]}"></span>
@@ -166,7 +181,7 @@ function renderThemeGrid() {
   });
 }
 
-/* ============ GREETING ============ */
+/* ============ GREETING & STREAK ============ */
 function renderGreeting() {
   const h = new Date().getHours();
   let greeting = "Hello 💗";
@@ -174,13 +189,9 @@ function renderGreeting() {
   else if (h < 18) greeting = "Good afternoon 💗";
   else greeting = "Good evening 🌙";
   $("greetingText").textContent = greeting;
-  const done = streak.count || 0;
-  $("greetingSub").textContent = done > 0
-    ? `You're on a ${done}-day streak. Keep going!`
-    : "Let's take care of you today.";
+  $("greetingSub").textContent = streak.count > 0 ? `You're on a ${streak.count}-day streak. Keep going!` : "Let's take care of you today.";
 }
 
-/* ============ STREAK ============ */
 function updateStreak() {
   const today = localDateKey();
   if (streak.lastDate === today) return;
@@ -191,9 +202,7 @@ function updateStreak() {
   store.set("hf_streak", streak);
 }
 
-function renderStreak() {
-  $("streakCount").textContent = streak.count || 0;
-}
+function renderStreak() { $("streakCount").textContent = streak.count || 0; }
 
 /* ============ DASHBOARD ============ */
 function renderDashboard() {
@@ -220,13 +229,6 @@ function renderDashboard() {
 
   $("waterLabel").textContent = `${water} / ${goals.water} ml`;
   $("waterBar").style.width = wp + "%";
-
-  if (totalMinutes > 0 && mp >= 100 && cp >= 100 && wp >= 100) {
-    if (!$("statMinutes").dataset.celebrated) {
-      $("statMinutes").dataset.celebrated = "1";
-      fireConfetti();
-    }
-  }
 }
 
 /* ============ WEEKLY SUMMARY ============ */
@@ -253,9 +255,7 @@ function renderWeeklySummary() {
   $("weekCalories").textContent = tc;
 
   const thisWeekWeights = weights.filter(w => inRange(w.date, startOfWeek, new Date(now.getTime()+1)));
-  const avgW = thisWeekWeights.length
-    ? (thisWeekWeights.reduce((s,w)=>s+Number(w.weight),0)/thisWeekWeights.length).toFixed(1)
-    : null;
+  const avgW = thisWeekWeights.length ? (thisWeekWeights.reduce((s,w)=>s+Number(w.weight),0)/thisWeekWeights.length).toFixed(1) : null;
   $("weekWeight").textContent = avgW ? `${avgW} kg` : "—";
 
   const byDay = {};
@@ -265,10 +265,7 @@ function renderWeeklySummary() {
   });
   let bestDay = "—", bestMin = 0;
   Object.entries(byDay).forEach(([k,v]) => {
-    if (v > bestMin) {
-      bestMin = v;
-      bestDay = new Date(k).toLocaleDateString(undefined,{weekday:"short"});
-    }
+    if (v > bestMin) { bestMin = v; bestDay = new Date(k).toLocaleDateString(undefined,{weekday:"short"}); }
   });
   $("weekBest").textContent = bestMin > 0 ? `${bestDay} (${bestMin}m)` : "—";
 
@@ -331,40 +328,25 @@ function initWorkoutForm() {
     const calories = Number($("workoutCalories").value) || 0;
     const distance = Number($("workoutDistance").value) || 0;
 
-    if (!Number.isFinite(duration) || duration <= 0) {
-      alert("Enter a valid duration."); return;
-    }
+    if (!Number.isFinite(duration) || duration <= 0) { alert("Enter a valid duration."); return; }
 
-    workouts.push({
-      id: Date.now(),
-      type, duration, calories, distance,
-      date: new Date().toISOString()
-    });
+    workouts.push({ id: Date.now(), type, duration, calories, distance, date: new Date().toISOString() });
     store.set("hf_workouts", workouts);
     updateStreak(); renderStreak();
 
-    $("workoutDuration").value = "";
-    $("workoutCalories").value = "";
-    $("workoutDistance").value = "";
+    $("workoutDuration").value = ""; $("workoutCalories").value = ""; $("workoutDistance").value = "";
     customInput.value = "";
     if (baseType === "Others") { typeSel.value = "Run"; customInput.classList.add("hidden"); }
 
     buzz();
-    renderDashboard();
-    renderWeeklySummary();
-    renderHeatmap();
-    renderWorkoutHistory();
-    renderRecords();
+    renderDashboard(); renderWeeklySummary(); renderHeatmap(); renderWorkoutHistory(); renderRecords();
   });
 }
 
 function renderWorkoutHistory() {
   const el = $("workoutHistory");
   el.innerHTML = "";
-  if (!workouts.length) {
-    el.innerHTML = `<div class="empty-state">No workouts yet — you've got this 💗</div>`;
-    return;
-  }
+  if (!workouts.length) { el.innerHTML = `<div class="empty-state">No workouts yet — you've got this 💗</div>`; return; }
   const list = [...workouts].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,10);
   list.forEach(w => {
     const item = document.createElement("div");
@@ -389,22 +371,157 @@ function renderWorkoutHistory() {
   });
 }
 
+/* ============ NEW: MEAL PLAN LIST FORMAT ============ */
+function initMeals() {
+  // Render lists & images
+  const renderMealSection = (key, capKey) => {
+    const listEl = $("list" + capKey);
+    listEl.innerHTML = "";
+    todayMeals[key].forEach((food, idx) => {
+      const item = document.createElement("div");
+      item.className = "meal-item";
+      item.innerHTML = `
+        <span class="meal-item-text">${food}</span>
+        <button class="meal-item-del" data-meal="${key}" data-idx="${idx}">✕</button>
+      `;
+      listEl.appendChild(item);
+    });
+
+    // Image preview
+    const imgEl = $("preview" + capKey);
+    if (todayMeals.imgs && todayMeals.imgs[key]) {
+      imgEl.src = todayMeals.imgs[key];
+      imgEl.classList.remove("hidden");
+    } else {
+      imgEl.src = "";
+      imgEl.classList.add("hidden");
+    }
+  };
+
+  const map = { breakfast:"Breakfast", snack1:"Snack1", lunch:"Lunch", snack2:"Snack2", dinner:"Dinner" };
+  Object.entries(map).forEach(([k, v]) => renderMealSection(k, v));
+
+  // Handle delete food
+  document.querySelectorAll(".meal-item-del").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const mealKey = btn.dataset.meal;
+      const idx = Number(btn.dataset.idx);
+      todayMeals[mealKey].splice(idx, 1);
+      saveMeals();
+      buzz();
+      initMeals(); // Re-render
+      renderRecords();
+    });
+  });
+
+  // Handle Add Food form
+  document.querySelectorAll(".meal-add-form").forEach(form => {
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const input = form.querySelector(".meal-add-input");
+      const val = input.value.trim();
+      if (!val) return;
+      
+      const mealKey = form.dataset.meal;
+      todayMeals[mealKey].push(val);
+      saveMeals();
+      
+      input.value = "";
+      buzz();
+      initMeals();
+      renderRecords();
+    });
+  });
+
+  // Handle Image Upload (replaces old, can be clicked anytime to change)
+  document.querySelectorAll(".meal-img-input").forEach(input => {
+    input.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const mealType = input.dataset.meal;
+      const reader = new FileReader();
+      
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const MAX_WIDTH = 600;
+          const scale = MAX_WIDTH / img.width;
+          canvas.width = MAX_WIDTH;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          
+          const compressedBase64 = canvas.toDataURL("image/jpeg", 0.6);
+          
+          if (!todayMeals.imgs) todayMeals.imgs = {};
+          todayMeals.imgs[mealType] = compressedBase64;
+          saveMeals();
+          buzz();
+          initMeals();
+          renderRecords();
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+      input.value = ""; // Reset so you can pick the same image again if you want
+    });
+  });
+}
+
+/* ============ INFUSED WATER ============ */
+function renderInfusedWater() {
+  $("infusedTypeInput").value = infusedWater.type || "";
+  $("infusedTargetInput").value = infusedWater.target || 1000;
+  $("infusedNameDisplay").textContent = infusedWater.type || "No type set";
+  
+  $("infusedLabel").textContent = `${infusedWater.amount} / ${infusedWater.target} ml`;
+  const pct = Math.min(100, Math.round(infusedWater.amount / Math.max(1, infusedWater.target) * 100));
+  $("infusedBar").style.width = pct + "%";
+}
+
+function initInfusedWater() {
+  renderInfusedWater();
+
+  $("saveInfusedTypeBtn").addEventListener("click", () => {
+    const newType = $("infusedTypeInput").value.trim();
+    const newTarget = Number($("infusedTargetInput").value) || 1000;
+    
+    infusedWater.type = newType || "Infused Water";
+    infusedWater.target = newTarget;
+    store.set("hf_infused", infusedWater);
+    
+    buzz();
+    renderInfusedWater();
+  });
+
+  $("infusedAdd").addEventListener("click", () => {
+    infusedWater.amount += 250;
+    store.set("hf_infused", infusedWater);
+    buzz();
+    renderInfusedWater();
+    renderRecords();
+  });
+
+  $("infusedSub").addEventListener("click", () => {
+    infusedWater.amount = Math.max(0, infusedWater.amount - 250);
+    store.set("hf_infused", infusedWater);
+    buzz();
+    renderInfusedWater();
+    renderRecords();
+  });
+}
+
 /* ============ HABITS ============ */
 function renderHabitList() {
   const list = $("habitList");
   list.innerHTML = "";
-  if (!habits.length) {
-    list.innerHTML = `<div class="empty-state">Add habits in Settings 💗</div>`;
-    $("habitProgress").textContent = "0 / 0";
-    return;
-  }
+  if (!habits.length) { list.innerHTML = `<div class="empty-state">Add habits in Settings 💗</div>`; $("habitProgress").textContent = "0 / 0"; return; }
   habits.forEach((h, i) => {
     const done = habitDone.includes(i);
     const item = document.createElement("div");
     item.className = "habit-item" + (done ? " done" : "");
-    item.innerHTML = `
-      <div class="habit-check">${done ? "✓" : ""}</div>
-      <div class="habit-label">${h}</div>`;
+    item.innerHTML = `<div class="habit-check">${done ? "✓" : ""}</div><div class="habit-label">${h}</div>`;
     item.addEventListener("click", () => {
       if (habitDone.includes(i)) habitDone = habitDone.filter(x => x !== i);
       else habitDone.push(i);
@@ -436,11 +553,7 @@ function computeCycleInfo() {
   const next = new Date(start);
   next.setDate(start.getDate() + totalLen);
 
-  return {
-    dayInCycle: day, phase, icon, title,
-    nextStart: next,
-    daysUntilNext: daysBetween(today, next)
-  };
+  return { dayInCycle: day, phase, icon, title, nextStart: next, daysUntilNext: daysBetween(today, next) };
 }
 
 function renderCycle() {
@@ -450,7 +563,6 @@ function renderCycle() {
   note.classList.add("hidden");
 
   const info = computeCycleInfo();
-
   if (!info) {
     status.textContent = "Not tracking";
     banner.classList.add("hidden");
@@ -470,10 +582,7 @@ function renderCycle() {
     note.textContent = "💗 Water retention is common right now — don't stress the scale.";
   }
 
-  $("cyclePrediction").textContent = info.daysUntilNext > 0
-    ? `🩸 Next period predicted in ${info.daysUntilNext} day${info.daysUntilNext===1?"":"s"}.`
-    : `🩸 Period due today.`;
-
+  $("cyclePrediction").textContent = info.daysUntilNext > 0 ? `🩸 Next period predicted in ${info.daysUntilNext} day${info.daysUntilNext===1?"":"s"}.` : `🩸 Period due today.`;
   renderSymptoms();
 }
 
@@ -524,27 +633,17 @@ function initCycle() {
 }
 
 /* ============ WATER ============ */
-function saveWater() {
-  store.set("hf_water", water);
-  store.set("hf_water_date", localDateKey());
-}
-
+function saveWater() { store.set("hf_water", water); store.set("hf_water_date", localDateKey()); }
 function addWater(amount) {
   water = Math.min(water + amount, goals.water + 1000);
-  saveWater();
-  buzz();
-  renderDashboard();
-  renderRecords();
+  saveWater(); buzz(); renderDashboard(); renderRecords();
 }
 
 function initWater() {
   $("waterAdd").addEventListener("click", () => addWater(250));
   $("waterSub").addEventListener("click", () => {
     water = Math.max(0, water - 250);
-    saveWater();
-    buzz();
-    renderDashboard();
-    renderRecords();
+    saveWater(); buzz(); renderDashboard(); renderRecords();
   });
   document.querySelectorAll(".chip[data-water]").forEach(chip => {
     chip.addEventListener("click", () => addWater(Number(chip.dataset.water)));
@@ -560,8 +659,7 @@ function initWater() {
 /* ============ WEIGHT ============ */
 function renderWeightTracker() {
   const today = localDateKey();
-  const entries = weights.filter(w => localDateKey(new Date(w.date)) === today)
-    .sort((a,b)=>new Date(a.date)-new Date(b.date));
+  const entries = weights.filter(w => localDateKey(new Date(w.date)) === today).sort((a,b)=>new Date(a.date)-new Date(b.date));
   const dayE = [...entries].reverse().find(w => w.period === "day");
   const nightE = [...entries].reverse().find(w => w.period === "night");
   $("todayDay").textContent = dayE ? `${dayE.weight} kg` : "—";
@@ -569,10 +667,7 @@ function renderWeightTracker() {
 
   const el = $("recentWeights");
   el.innerHTML = "";
-  if (!weights.length) {
-    el.innerHTML = `<div class="empty-state">No weight logs yet 💗</div>`;
-    return;
-  }
+  if (!weights.length) { el.innerHTML = `<div class="empty-state">No weight logs yet 💗</div>`; return; }
   const recent = [...weights].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,8);
   recent.forEach(entry => {
     const item = document.createElement("div");
@@ -602,20 +697,11 @@ function initWeightForm() {
     const weight = Number($("weightInput").value);
     const period = $("weightPeriod").value;
     if (!Number.isFinite(weight) || weight <= 0) { alert("Enter a valid weight."); return; }
-    weights.push({
-      id: `${Date.now()}-${Math.random()}`,
-      weight: Number(weight.toFixed(1)),
-      period,
-      date: new Date().toISOString()
-    });
+    weights.push({ id: `${Date.now()}-${Math.random()}`, weight: Number(weight.toFixed(1)), period, date: new Date().toISOString() });
     store.set("hf_weights", weights);
     updateStreak(); renderStreak();
     $("weightInput").value = "";
-    buzz();
-    renderWeightTracker();
-    renderWeightChart();
-    renderBMI();
-    renderRecords();
+    buzz(); renderWeightTracker(); renderWeightChart(); renderBMI(); renderRecords();
   });
 }
 
@@ -630,9 +716,7 @@ function buildChartData(range) {
   const buckets = new Map();
   filtered.forEach(entry => {
     const d = new Date(entry.date);
-    const key = range === "year"
-      ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`
-      : localDateKey(d);
+    const key = range === "year" ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}` : localDateKey(d);
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(entry);
   });
@@ -649,12 +733,7 @@ function buildChartData(range) {
       const [y,m,dd] = key.split("-").map(Number);
       label = new Date(y, m-1, dd).toLocaleDateString(undefined,{day:"2-digit",month:"short"});
     }
-    return {
-      label,
-      average: Number(avg.toFixed(1)),
-      day: day ? Number(day.weight) : null,
-      night: night ? Number(night.weight) : null
-    };
+    return { label, average: Number(avg.toFixed(1)), day: day ? Number(day.weight) : null, night: night ? Number(night.weight) : null };
   });
 }
 
@@ -669,20 +748,9 @@ function renderWeightStats() {
   const color = change < 0 ? "var(--accent)" : change > 0 ? "var(--danger)" : "var(--muted)";
 
   el.innerHTML = `
-    <div class="mini-stat">
-      <div class="mini-stat-value">${last} kg</div>
-      <div class="mini-stat-label">Latest</div>
-    </div>
-    <div class="mini-stat">
-      <div class="mini-stat-value" style="color:${color}">
-        ${change > 0 ? "+" : ""}${change} kg
-      </div>
-      <div class="mini-stat-label">In this range</div>
-    </div>
-    <div class="mini-stat">
-      <div class="mini-stat-value">${goals.weight ? `${goals.weight} kg` : "—"}</div>
-      <div class="mini-stat-label">Target</div>
-    </div>`;
+    <div class="mini-stat"><div class="mini-stat-value">${last} kg</div><div class="mini-stat-label">Latest</div></div>
+    <div class="mini-stat"><div class="mini-stat-value" style="color:${color}">${change > 0 ? "+" : ""}${change} kg</div><div class="mini-stat-label">In this range</div></div>
+    <div class="mini-stat"><div class="mini-stat-value">${goals.weight ? `${goals.weight} kg` : "—"}</div><div class="mini-stat-label">Target</div></div>`;
 }
 
 function renderWeightChart() {
@@ -704,18 +772,10 @@ function renderWeightChart() {
     const dpr = window.devicePixelRatio || 1;
     canvas.width = rect.width * dpr;
     canvas.height = rect.height * dpr;
-    ctx.setTransform(1,0,0,1,0,0);
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(1,0,0,1,0,0); ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, rect.width, rect.height);
-    ctx.fillStyle = muted;
-    ctx.font = "14px system-ui";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(
-      weights.length ? "No weight entries in this period." : "Log your weight to see progress here.",
-      rect.width / 2,
-      rect.height / 2
-    );
+    ctx.fillStyle = muted; ctx.font = "14px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(weights.length ? "No weight entries in this period." : "Log your weight to see progress here.", rect.width / 2, rect.height / 2);
     $("chartHint").textContent = "";
     return;
   }
@@ -728,40 +788,23 @@ function renderWeightChart() {
     : [{ label:"Average", data:data.map(d=>d.average), borderColor:accent, backgroundColor:accent, tension:.3, spanGaps:true, pointRadius:2 }];
 
   if (goals.weight) {
-    datasets.push({
-      label: "Target",
-      data: data.map(() => goals.weight),
-      borderColor: muted,
-      borderDash: [6, 6],
-      borderWidth: 1.5,
-      pointRadius: 0,
-      fill: false,
-      tension: 0
-    });
+    datasets.push({ label: "Target", data: data.map(() => goals.weight), borderColor: muted, borderDash: [6, 6], borderWidth: 1.5, pointRadius: 0, fill: false, tension: 0 });
   }
 
   weightChart = new Chart(ctx, {
     type: "line",
     data: { labels: data.map(d=>d.label), datasets },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      responsive: true, maintainAspectRatio: false,
       plugins: {
         legend: { display: chartRange === "week", labels: { color: text } },
         tooltip: { callbacks: { label: c => c.parsed.y != null ? `${c.dataset.label}: ${c.parsed.y} kg` : "" } }
       },
-      scales: {
-        x: { ticks: { color: muted }, grid: { display: false } },
-        y: { ticks: { color: muted }, grid: { color: grid } }
-      }
+      scales: { x: { ticks: { color: muted }, grid: { display: false } }, y: { ticks: { color: muted }, grid: { color: grid } } }
     }
   });
 
-  $("chartHint").textContent = ({
-    week:"Day and night readings shown separately.",
-    month:"Daily average of day and night readings.",
-    year:"Monthly average across the year."
-  })[chartRange];
+  $("chartHint").textContent = ({ week:"Day and night readings shown separately.", month:"Daily average of day and night readings.", year:"Monthly average across the year." })[chartRange];
 }
 
 function initRangeTabs() {
@@ -778,24 +821,19 @@ function initRangeTabs() {
 function renderBMI() {
   const h = goals.height;
   if (!h || h < 50) {
-    $("bmiValue").textContent = "—";
-    $("bmiCategory").textContent = "—";
-    $("bmiNote").textContent = "Add your height in Settings to see BMI.";
-    $("bmiHint").textContent = "Set your height in Settings";
+    $("bmiValue").textContent = "—"; $("bmiCategory").textContent = "—";
+    $("bmiNote").textContent = "Add your height in Settings to see BMI."; $("bmiHint").textContent = "Set your height in Settings";
     return;
   }
   const latest = [...weights].sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
   if (!latest) {
-    $("bmiValue").textContent = "—";
-    $("bmiCategory").textContent = "—";
-    $("bmiNote").textContent = "Log your weight to see BMI.";
-    $("bmiHint").textContent = "";
+    $("bmiValue").textContent = "—"; $("bmiCategory").textContent = "—";
+    $("bmiNote").textContent = "Log your weight to see BMI."; $("bmiHint").textContent = "";
     return;
   }
   const m = h / 100;
   const bmi = Number((latest.weight / (m*m)).toFixed(1));
-  $("bmiValue").textContent = bmi;
-  $("bmiHint").textContent = "";
+  $("bmiValue").textContent = bmi; $("bmiHint").textContent = "";
 
   let cat, note;
   if (bmi < 18.5)      { cat = "Underweight"; note = "Consider a balanced, nutrient-rich diet 💗"; }
@@ -803,8 +841,7 @@ function renderBMI() {
   else if (bmi < 30)   { cat = "Overweight";   note = "Gentle activity and balanced meals can help."; }
   else                 { cat = "Obese";        note = "Small consistent steps matter most 💗"; }
 
-  $("bmiCategory").textContent = cat;
-  $("bmiNote").textContent = note;
+  $("bmiCategory").textContent = cat; $("bmiNote").textContent = note;
 }
 
 /* ============ UNDO TOAST ============ */
@@ -813,11 +850,7 @@ function showUndo(message, action) {
   $("undoMessage").textContent = message;
   toast.classList.remove("hidden");
   if (undoTimer) clearTimeout(undoTimer);
-  undoTimer = setTimeout(() => {
-    toast.classList.add("hidden");
-    undoState = null;
-    action();
-  }, 4000);
+  undoTimer = setTimeout(() => { toast.classList.add("hidden"); undoState = null; action(); }, 4000);
   undoState = { action };
 }
 
@@ -832,31 +865,22 @@ function initUndo() {
 /* ============ CONFETTI ============ */
 function fireConfetti() {
   const canvas = $("confettiCanvas");
-  canvas.classList.add("active");
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+  canvas.classList.add("active"); canvas.width = window.innerWidth; canvas.height = window.innerHeight;
   const ctx = canvas.getContext("2d");
   const colors = ["#d95788","#f59e0b","#22d3ee","#4ade80","#9670cc","#fb923c"];
   const pieces = Array.from({length: 80}, () => ({
-    x: Math.random() * canvas.width,
-    y: -20 - Math.random() * 100,
-    vx: (Math.random() - .5) * 3,
-    vy: 2 + Math.random() * 3,
-    size: 4 + Math.random() * 5,
-    color: colors[Math.floor(Math.random()*colors.length)],
-    rot: Math.random() * Math.PI,
-    vr: (Math.random() - .5) * .2
+    x: Math.random() * canvas.width, y: -20 - Math.random() * 100,
+    vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 3,
+    size: 4 + Math.random() * 5, color: colors[Math.floor(Math.random()*colors.length)],
+    rot: Math.random() * Math.PI, vr: (Math.random() - .5) * .2
   }));
   let t = 0;
   function frame() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     pieces.forEach(p => {
       p.x += p.vx; p.y += p.vy; p.rot += p.vr;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color; ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
       ctx.restore();
     });
     t++;
@@ -878,84 +902,56 @@ function initMenu() {
   $("menuBackdrop").addEventListener("click", () => drawer.classList.add("hidden"));
 
   $("openSettings").addEventListener("click", () => {
-    drawer.classList.add("hidden");
-    settings.classList.remove("hidden");
-    renderSettings();
+    drawer.classList.add("hidden"); settings.classList.remove("hidden"); renderSettings();
   });
   $("closeSettings").addEventListener("click", () => {
-    commitSettings();
-    settings.classList.add("hidden");
+    commitSettings(); settings.classList.add("hidden");
   });
 
   $("openThemes").addEventListener("click", () => {
-    drawer.classList.add("hidden");
-    themes.classList.remove("hidden");
-    renderThemeGrid();
+    drawer.classList.add("hidden"); themes.classList.remove("hidden"); renderThemeGrid();
   });
-  $("closeThemes").addEventListener("click", () => {
-    themes.classList.add("hidden");
-  });
+  $("closeThemes").addEventListener("click", () => themes.classList.add("hidden"));
 
   $("openRecords").addEventListener("click", () => {
-    drawer.classList.add("hidden");
-    records.classList.remove("hidden");
-    renderRecords();
+    drawer.classList.add("hidden"); records.classList.remove("hidden"); renderRecords();
   });
-  $("closeRecords").addEventListener("click", () => {
-    records.classList.add("hidden");
-  });
+  $("closeRecords").addEventListener("click", () => records.classList.add("hidden"));
 
   document.querySelectorAll("#recordsTabs .tab").forEach(btn => {
     btn.addEventListener("click", () => {
       recordsFilter = btn.dataset.filter;
-      document.querySelectorAll("#recordsTabs .tab")
-        .forEach(t => t.classList.toggle("active", t === btn));
+      document.querySelectorAll("#recordsTabs .tab").forEach(t => t.classList.toggle("active", t === btn));
       renderRecords();
     });
   });
 }
 
 function renderSettings() {
-  $("goalMinutes").value = goals.minutes;
-  $("goalCalories").value = goals.calories;
-  $("goalWater").value = goals.water;
-  $("goalWeight").value = goals.weight;
-  $("goalHeight").value = goals.height;
-  $("cycleLength").value = cycle.cycleLength || 28;
-  $("periodLength").value = cycle.periodLength || 5;
-  $("habitCustom").value = habits.join("\n");
+  $("goalMinutes").value = goals.minutes; $("goalCalories").value = goals.calories;
+  $("goalWater").value = goals.water; $("goalWeight").value = goals.weight;
+  $("goalHeight").value = goals.height; $("cycleLength").value = cycle.cycleLength || 28;
+  $("periodLength").value = cycle.periodLength || 5; $("habitCustom").value = habits.join("\n");
   $("fontScale").value = fontScale;
 }
 
 function commitSettings() {
-  const num = (id, fb) => {
-    const v = Number($(id).value);
-    return Number.isFinite(v) && v >= 0 ? v : fb;
-  };
-  goals.minutes  = num("goalMinutes", goals.minutes);
-  goals.calories = num("goalCalories", goals.calories);
-  goals.water    = num("goalWater", goals.water);
-  goals.weight   = num("goalWeight", goals.weight);
-  goals.height   = num("goalHeight", goals.height);
-  store.set("hf_goals", goals);
+  const num = (id, fb) => { const v = Number($(id).value); return Number.isFinite(v) && v >= 0 ? v : fb; };
+  goals.minutes  = num("goalMinutes", goals.minutes); goals.calories = num("goalCalories", goals.calories);
+  goals.water    = num("goalWater", goals.water); goals.weight   = num("goalWeight", goals.weight);
+  goals.height   = num("goalHeight", goals.height); store.set("hf_goals", goals);
 
   cycle.cycleLength  = Math.max(20, Math.min(45, num("cycleLength", 28)));
   cycle.periodLength = Math.max(1, Math.min(10, num("periodLength", 5)));
   store.set("hf_cycle", cycle);
 
-  habits = $("habitCustom").value
-    .split("\n").map(s => s.trim()).filter(Boolean);
+  habits = $("habitCustom").value.split("\n").map(s => s.trim()).filter(Boolean);
   store.set("hf_habits", habits);
 
   fontScale = Number($("fontScale").value) || 100;
-  store.set("hf_fontScale", fontScale);
-  applyFontScale();
+  store.set("hf_fontScale", fontScale); applyFontScale();
 
-  renderDashboard();
-  renderWeightChart();
-  renderBMI();
-  renderHabitList();
-  renderCycle();
+  renderDashboard(); renderWeightChart(); renderBMI(); renderHabitList(); renderCycle();
 }
 
 /* ============ DATA RECORDS ============ */
@@ -965,72 +961,38 @@ function recordsDayLabel(dateKey) {
   if (dateKey === today) return "Today";
   if (dateKey === yesterday) return "Yesterday";
   const [y, m, d] = dateKey.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
-    weekday: "short", day: "2-digit", month: "short", year: "numeric"
-  });
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 }
 
 function collectRecords() {
   const items = [];
+  workouts.forEach(w => items.push({ id: `w-${w.id}`, kind: "workout", date: w.date, icon: "🏃", title: w.type, sub: [`${w.duration} min`, w.calories ? `${w.calories} cal` : null, w.distance ? `${w.distance} km` : null].filter(Boolean).join(" · ") }));
+  weights.forEach(w => items.push({ id: `wt-${w.id}`, kind: "weight", date: w.date, icon: w.period === "day" ? "☀️" : "🌙", title: `${w.weight} kg`, sub: `${w.period === "day" ? "Day" : "Night"} reading` }));
+  (cycle.history || []).forEach((c, i) => items.push({ id: `cy-${i}`, kind: "cycle", date: c.start, icon: "🩸", title: "Period started", sub: c.end ? `Ended ${new Date(c.end).toLocaleDateString()}` : "Not ended yet" }));
 
-  workouts.forEach(w => {
-    items.push({
-      id: `w-${w.id}`,
-      kind: "workout",
-      date: w.date,
-      icon: "🏃",
-      title: w.type,
-      sub: [
-        `${w.duration} min`,
-        w.calories ? `${w.calories} cal` : null,
-        w.distance ? `${w.distance} km` : null
-      ].filter(Boolean).join(" · ")
-    });
-  });
-
-  weights.forEach(w => {
-    items.push({
-      id: `wt-${w.id}`,
-      kind: "weight",
-      date: w.date,
-      icon: w.period === "day" ? "☀️" : "🌙",
-      title: `${w.weight} kg`,
-      sub: `${w.period === "day" ? "Day" : "Night"} reading`
-    });
-  });
-
-  (cycle.history || []).forEach((c, i) => {
-    items.push({
-      id: `cy-${i}`,
-      kind: "cycle",
-      date: c.start,
-      icon: "🩸",
-      title: "Period started",
-      sub: c.end ? `Ended ${new Date(c.end).toLocaleDateString()}` : "Not ended yet"
-    });
-  });
-
-  if (water > 0) {
-    items.push({
-      id: `water-${waterDate}`,
-      kind: "water",
-      date: new Date(waterDate + "T12:00:00").toISOString(),
-      icon: "💧",
-      title: `${water} ml water`,
-      sub: `Goal ${goals.water} ml`
-    });
+  if (water > 0) items.push({ id: `water-${waterDate}`, kind: "water", date: new Date(waterDate + "T12:00:00").toISOString(), icon: "💧", title: `${water} ml water`, sub: `Goal ${goals.water} ml` });
+  if (symptomsToday.length) items.push({ id: `sym-${symptomsDate}`, kind: "symptoms", date: new Date(symptomsDate + "T12:00:00").toISOString(), icon: "💗", title: symptomsToday.join(", "), sub: "Symptoms logged" });
+  
+  if (infusedWater.amount > 0) {
+    items.push({ id: `inf-${infusedWater.date}`, kind: "infused", date: new Date(infusedWater.date + "T12:00:00").toISOString(), icon: "🍋", title: `${infusedWater.type} (${infusedWater.amount} ml)`, sub: `Target: ${infusedWater.target} ml` });
   }
 
-  if (symptomsToday.length) {
-    items.push({
-      id: `sym-${symptomsDate}`,
-      kind: "symptoms",
-      date: new Date(symptomsDate + "T12:00:00").toISOString(),
-      icon: "💗",
-      title: symptomsToday.join(", "),
-      sub: "Symptoms logged"
+  // NEW: Meals history collector
+  mealsHistory.forEach(day => {
+    const mealNames = { breakfast: "Breakfast", snack1: "Snack 1", lunch: "Lunch", snack2: "Snack 2", dinner: "Dinner" };
+    Object.entries(mealNames).forEach(([key, label]) => {
+      if (day[key] && day[key].length > 0) {
+        items.push({
+          id: `meal-${day.date}-${key}`,
+          kind: "meals",
+          date: new Date(day.date + "T12:00:00").toISOString(),
+          icon: "🍽️",
+          title: `${label}: ${day[key].join(", ")}`,
+          sub: "Meal logged"
+        });
+      }
     });
-  }
+  });
 
   return items.sort((a, b) => new Date(b.date) - new Date(a.date));
 }
@@ -1038,7 +1000,6 @@ function collectRecords() {
 function renderRecords() {
   $("recWorkoutCount").textContent = workouts.length;
   $("recWeightCount").textContent = weights.length;
-
   const days = new Set();
   workouts.forEach(w => days.add(localDateKey(new Date(w.date))));
   weights.forEach(w => days.add(localDateKey(new Date(w.date))));
@@ -1046,16 +1007,10 @@ function renderRecords() {
 
   const list = $("recordsList");
   list.innerHTML = "";
-
   let items = collectRecords();
-  if (recordsFilter !== "all") {
-    items = items.filter(i => i.kind === recordsFilter);
-  }
+  if (recordsFilter !== "all") items = items.filter(i => i.kind === recordsFilter);
 
-  if (!items.length) {
-    list.innerHTML = `<div class="empty-state">No records here yet 💗</div>`;
-    return;
-  }
+  if (!items.length) { list.innerHTML = `<div class="empty-state">No records here yet 💗</div>`; return; }
 
   const groups = new Map();
   items.forEach(item => {
@@ -1073,27 +1028,16 @@ function renderRecords() {
     groups.get(dateKey).forEach(item => {
       const row = document.createElement("div");
       row.className = "records-item";
-
-      const time = new Date(item.date).toLocaleTimeString(undefined, {
-        hour: "2-digit", minute: "2-digit"
-      });
-
+      const time = new Date(item.date).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
       row.innerHTML = `
         <div class="records-icon">${item.icon}</div>
         <div class="records-body">
           <div class="records-title">${item.title}</div>
           <div class="records-sub">${item.sub} · ${time}</div>
-        </div>
-      `;
-
+        </div>`;
       const del = document.createElement("button");
-      del.type = "button";
-      del.className = "records-del";
-      del.textContent = "✕";
-      del.setAttribute("aria-label", "Delete record");
-      del.addEventListener("click", () => {
-        showUndo("Record deleted", () => deleteRecord(item));
-      });
+      del.type = "button"; del.className = "records-del"; del.textContent = "✕"; del.setAttribute("aria-label", "Delete record");
+      del.addEventListener("click", () => showUndo("Record deleted", () => deleteRecord(item)));
       row.appendChild(del);
       list.appendChild(row);
     });
@@ -1102,58 +1046,45 @@ function renderRecords() {
 
 function deleteRecord(item) {
   if (item.kind === "workout") {
-    const id = item.id.replace("w-", "");
-    workouts = workouts.filter(w => String(w.id) !== id);
-    store.set("hf_workouts", workouts);
+    const id = item.id.replace("w-", ""); workouts = workouts.filter(w => String(w.id) !== id); store.set("hf_workouts", workouts);
   } else if (item.kind === "weight") {
-    const id = item.id.replace("wt-", "");
-    weights = weights.filter(w => String(w.id) !== id);
-    store.set("hf_weights", weights);
+    const id = item.id.replace("wt-", ""); weights = weights.filter(w => String(w.id) !== id); store.set("hf_weights", weights);
   } else if (item.kind === "cycle") {
-    const idx = Number(item.id.replace("cy-", ""));
-    cycle.history.splice(idx, 1);
-    if (cycle.history.length) {
-      const last = cycle.history[cycle.history.length - 1];
-      cycle.lastStart = last.start;
-      cycle.lastEnd = last.end;
-    } else {
-      cycle.lastStart = null;
-      cycle.lastEnd = null;
-    }
+    const idx = Number(item.id.replace("cy-", "")); cycle.history.splice(idx, 1);
+    if (cycle.history.length) { const last = cycle.history[cycle.history.length - 1]; cycle.lastStart = last.start; cycle.lastEnd = last.end; }
+    else { cycle.lastStart = null; cycle.lastEnd = null; }
     store.set("hf_cycle", cycle);
   } else if (item.kind === "water") {
-    water = 0;
-    saveWater();
+    water = 0; saveWater();
   } else if (item.kind === "symptoms") {
-    symptomsToday = [];
-    store.set("hf_symToday", symptomsToday);
+    symptomsToday = []; store.set("hf_symToday", symptomsToday);
+  } else if (item.kind === "infused") {
+    infusedWater.amount = 0; store.set("hf_infused", infusedWater); renderInfusedWater();
+  } else if (item.kind === "meals") {
+    // Clear the specific meal for that day in history
+    const parts = item.id.split("-"); // meal-YYYY-MM-DD-key
+    const dateStr = parts[1];
+    const mealKey = parts[2];
+    const histIdx = mealsHistory.findIndex(m => m.date === dateStr);
+    if (histIdx > -1) {
+      mealsHistory[histIdx][mealKey] = [];
+      store.set("hf_meals_history", mealsHistory);
+      
+      // If it's today, update live view too
+      if (dateStr === todayMeals.date) {
+        todayMeals[mealKey] = [];
+        initMeals();
+      }
+    }
   }
 
-  renderDashboard();
-  renderWeeklySummary();
-  renderHeatmap();
-  renderWeightTracker();
-  renderWeightChart();
-  renderWorkoutHistory();
-  renderCycle();
-  renderBMI();
-  renderRecords();
+  renderDashboard(); renderWeeklySummary(); renderHeatmap(); renderWeightTracker(); renderWeightChart(); renderWorkoutHistory(); renderCycle(); renderBMI(); renderRecords();
 }
 
 /* ============ BOOT ============ */
 function renderAll() {
-  renderGreeting();
-  renderStreak();
-  renderDashboard();
-  renderWeeklySummary();
-  renderHeatmap();
-  renderWeightTracker();
-  renderWeightChart();
-  renderWorkoutHistory();
-  renderHabitList();
-  renderCycle();
-  renderBMI();
-  renderRecords();
+  renderGreeting(); renderStreak(); renderDashboard(); renderWeeklySummary(); renderHeatmap();
+  renderWeightTracker(); renderWeightChart(); renderWorkoutHistory(); renderHabitList(); renderCycle(); renderBMI(); renderRecords();
 }
 
 function init() {
@@ -1165,12 +1096,13 @@ function init() {
   initRangeTabs();
   initCycle();
   initUndo();
+  
+  initMeals();
+  initInfusedWater();
 
   renderAll();
 
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
-  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 
 document.addEventListener("DOMContentLoaded", init);
