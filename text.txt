@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#d95788">
+  <title>HealthFit 🌸</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <header class="app-header">
+    <div>
+      <h1>🌸 HealthFit</h1>
+      <p class="muted small">Your gentle daily companion</p>
+    </div>
+    <div class="header-actions">
+      <div class="streak-chip" id="streakChip" title="Daily streak">
+        🔥 <span id="streakCount">0</span>
+      </div>
+      <button id="menuBtn" class="icon-btn" aria-label="Open menu">☰</button>
+    </div>
+  </header>
+
+  <section class="greeting-banner">
+    <div class="greeting-text" id="greetingText">Good morning 💗</div>
+    <div class="greeting-sub" id="greetingSub">Let's take care of you today.</div>
+  </section>
+
+  <section class="phase-banner hidden" id="phaseBanner">
+    <div class="phase-icon" id="phaseIcon">🌙</div>
+    <div class="phase-body">
+      <div class="phase-title" id="phaseTitle">Cycle phase</div>
+      <div class="phase-sub small muted" id="phaseSub">Log your period to see predictions.</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="stats-grid">
+      <div class="stat">
+        <div class="stat-value" id="statMinutes">0</div>
+        <div class="stat-label">Minutes</div>
+        <div class="stat-bar"><div id="barMinutes"></div></div>
+        <div class="stat-pct" id="pctMinutes">0% of 30</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="statCalories">0</div>
+        <div class="stat-label">Calories</div>
+        <div class="stat-bar"><div id="barCalories"></div></div>
+        <div class="stat-pct" id="pctCalories">0% of 300</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="statWater">0</div>
+        <div class="stat-label">Water ml</div>
+        <div class="stat-bar"><div id="barWater"></div></div>
+        <div class="stat-pct" id="pctWater">0% of 2000</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">📊 This week</h2>
+    <div class="summary-grid">
+      <div class="summary-item"><div class="summary-value" id="weekMinutes">0</div><div class="summary-label">Minutes</div></div>
+      <div class="summary-item"><div class="summary-value" id="weekCalories">0</div><div class="summary-label">Calories</div></div>
+      <div class="summary-item"><div class="summary-value" id="weekWeight">—</div><div class="summary-label">Avg weight</div></div>
+      <div class="summary-item"><div class="summary-value" id="weekBest">—</div><div class="summary-label">Best day</div></div>
+    </div>
+    <p class="summary-compare small" id="summaryCompare"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">🔥 Activity heatmap</h2>
+      <span class="muted small">Last 30 days</span>
+    </div>
+    <div class="heatmap" id="heatmap"></div>
+    <div class="heatmap-legend small muted">
+      <span>Less</span>
+      <span class="heat-cell level-0"></span>
+      <span class="heat-cell level-1"></span>
+      <span class="heat-cell level-2"></span>
+      <span class="heat-cell level-3"></span>
+      <span>More</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">⚖️ Weight (twice a day)</h2>
+    <div class="slot-grid">
+      <div class="slot"><div class="muted small">☀️ Day</div><div class="slot-value" id="todayDay">—</div></div>
+      <div class="slot"><div class="muted small">🌙 Night</div><div class="slot-value" id="todayNight">—</div></div>
+    </div>
+    <form id="weightForm" class="form-stack">
+      <div class="row">
+        <input id="weightInput" type="number" step="0.1" min="0.1" placeholder="Weight (kg)" class="input" required>
+        <select id="weightPeriod" class="input select">
+          <option value="day">☀️ Day</option>
+          <option value="night">🌙 Night</option>
+        </select>
+      </div>
+      <button type="submit" class="btn accent-btn">Log weight</button>
+    </form>
+    <div id="recentWeights" class="recent-list"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">📈 Weight progress</h2>
+      <div class="tabs" id="rangeTabs">
+        <button data-range="week" class="tab active">Week</button>
+        <button data-range="month" class="tab">Month</button>
+        <button data-range="year" class="tab">Year</button>
+      </div>
+    </div>
+    <div class="chart-stats" id="weightStats"></div>
+    <div class="chart-wrap"><canvas id="weightChart"></canvas></div>
+    <p class="muted small mt-2" id="chartHint"></p>
+    <p class="cycle-note small hidden" id="cycleNote"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">💗 BMI</h2>
+      <span class="muted small" id="bmiHint">Set your height in Settings</span>
+    </div>
+    <div class="bmi-row">
+      <div class="bmi-value" id="bmiValue">—</div>
+      <div class="bmi-info">
+        <div class="bmi-category" id="bmiCategory">—</div>
+        <div class="bmi-note small muted" id="bmiNote"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Log a workout</h2>
+    <form id="workoutForm" class="form-stack">
+      <select id="workoutType" class="input">
+        <option>Run</option>
+        <option>Walk</option>
+        <option>Gym</option>
+        <option>Yoga</option>
+        <option>Pilates</option>
+        <option>Cycling</option>
+        <option>Swim</option>
+        <option>Dance</option>
+        <option>Others</option>
+      </select>
+      <input id="workoutCustomType" type="text" placeholder="What did you do?" class="input hidden">
+      <div class="row">
+        <input id="workoutDuration" type="number" min="1" placeholder="Minutes" class="input" required>
+        <input id="workoutCalories" type="number" min="0" placeholder="Calories" class="input">
+      </div>
+      <input id="workoutDistance" type="number" min="0" step="0.1" placeholder="Distance / steps (optional)" class="input">
+      <button type="submit" class="btn accent-btn">Add workout</button>
+    </form>
+    <div id="workoutHistory" class="recent-list"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">✨ Daily habits</h2>
+      <span class="muted small" id="habitProgress">0 / 0</span>
+    </div>
+    <div class="habit-list" id="habitList"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">🩸 Cycle</h2>
+      <span class="muted small" id="cycleStatus">Not tracking</span>
+    </div>
+    <div class="cycle-controls">
+      <button id="periodStartBtn" class="btn accent-btn flex-1">🩸 Period started</button>
+      <button id="periodEndBtn" class="btn surface-btn flex-1">Ended</button>
+    </div>
+    <p class="muted small mt-2" id="cyclePrediction"></p>
+    <details class="symptom-block">
+      <summary>Log symptoms today</summary>
+      <div class="symptom-grid" id="symptomGrid"></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">💧 Water</h2>
+      <span class="muted small" id="waterLabel">0 / 2000 ml</span>
+    </div>
+    <div class="bar-track"><div id="waterBar"></div></div>
+    <div class="water-chips mt-2">
+      <button class="chip" data-water="150">+150</button>
+      <button class="chip" data-water="250">+250</button>
+      <button class="chip" data-water="500">+500</button>
+      <button class="chip" id="waterCustom">Custom…</button>
+    </div>
+    <div class="row mt-2">
+      <button id="waterAdd" class="btn accent-btn flex-1">+250 ml</button>
+      <button id="waterSub" class="btn surface-btn">−</button>
+    </div>
+  </section>
+
+  <div id="menuDrawer" class="drawer hidden">
+    <div class="drawer-backdrop" id="menuBackdrop"></div>
+    <nav class="drawer-panel">
+      <div class="drawer-head">
+        <h2>Menu 🌸</h2>
+        <button id="menuClose" class="icon-btn">✕</button>
+      </div>
+      <button id="openSettings" class="btn surface-btn full-width mb-2">⚙️ Settings</button>
+      <button id="openThemes" class="btn surface-btn full-width mb-2">🎨 Themes</button>
+      <button id="openRecords" class="btn surface-btn full-width">📅 Data records</button>
+    </nav>
+  </div>
+
+  <div id="settingsScreen" class="settings-screen hidden">
+    <div class="settings-inner">
+      <div class="settings-head">
+        <button id="closeSettings" class="icon-btn">←</button>
+        <h2>Settings</h2>
+      </div>
+
+      <section class="card">
+        <h3 class="card-title">Daily targets</h3>
+        <label class="goal-row"><span>Workout minutes / day</span><input type="number" min="0" id="goalMinutes" class="input small-input"></label>
+        <label class="goal-row"><span>Calories burned / day</span><input type="number" min="0" id="goalCalories" class="input small-input"></label>
+        <label class="goal-row"><span>Water (ml) / day</span><input type="number" min="0" id="goalWater" class="input small-input"></label>
+        <label class="goal-row"><span>Target weight (kg)</span><input type="number" min="0" step="0.1" id="goalWeight" class="input small-input"></label>
+        <label class="goal-row"><span>Height (cm) for BMI</span><input type="number" min="0" id="goalHeight" class="input small-input"></label>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">Cycle settings</h3>
+        <label class="goal-row"><span>Average cycle length (days)</span><input type="number" min="20" max="45" id="cycleLength" class="input small-input"></label>
+        <label class="goal-row"><span>Period length (days)</span><input type="number" min="1" max="10" id="periodLength" class="input small-input"></label>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">Custom habits</h3>
+        <p class="muted small mb-2">One per line</p>
+        <textarea id="habitCustom" class="input" rows="5" placeholder="💊 Vitamins&#10;🧴 Skincare&#10;😴 Sleep 8h&#10;🧘 Stretch"></textarea>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">Accessibility</h3>
+        <label class="goal-row"><span>Font size</span><input type="range" min="85" max="125" step="5" id="fontScale" class="range"></label>
+      </section>
+    </div>
+  </div>
+
+  <div id="themesScreen" class="settings-screen hidden">
+    <div class="settings-inner">
+      <div class="settings-head">
+        <button id="closeThemes" class="icon-btn">←</button>
+        <h2>Themes</h2>
+      </div>
+      <section class="card">
+        <h3 class="card-title">Choose your theme</h3>
+        <p class="muted small mb-2">10 colour themes available</p>
+        <div class="theme-grid" id="themeGrid"></div>
+      </section>
+    </div>
+  </div>
+
+  <div id="recordsScreen" class="settings-screen hidden">
+    <div class="settings-inner">
+      <div class="settings-head">
+        <button id="closeRecords" class="icon-btn">←</button>
+        <h2>Data records</h2>
+      </div>
+      <section class="card">
+        <div class="records-stats">
+          <div class="summary-item"><div class="summary-value" id="recWorkoutCount">0</div><div class="summary-label">Workouts</div></div>
+          <div class="summary-item"><div class="summary-value" id="recWeightCount">0</div><div class="summary-label">Weights</div></div>
+          <div class="summary-item"><div class="summary-value" id="recDaysCount">0</div><div class="summary-label">Days tracked</div></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="tabs records-tabs" id="recordsTabs">
+          <button data-filter="all" class="tab active">All</button>
+          <button data-filter="workout" class="tab">Workouts</button>
+          <button data-filter="weight" class="tab">Weight</button>
+          <button data-filter="water" class="tab">Water</button>
+          <button data-filter="symptoms" class="tab">Symptoms</button>
+          <button data-filter="cycle" class="tab">Cycle</button>
+        </div>
+        <div id="recordsList" class="records-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <div id="undoToast" class="undo-toast hidden">
+    <span id="undoMessage">Deleted</span>
+    <button id="undoBtn" class="btn accent-btn small-btn">Undo</button>
+  </div>
+
+  <canvas id="confettiCanvas" class="confetti-canvas"></canvas>
+
+  <script src="script.js"></script>
+</body>
+</html>
