@@ -160,6 +160,106 @@
     <div id="workoutHistory" class="recent-list"></div>
   </section>
 
+  <!-- ============ NEW: MEAL PLAN LIST FORMAT ============ -->
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">🥗 Meal Plan</h2>
+      <span class="muted small" id="mealDateLabel">Today</span>
+    </div>
+    
+    <div class="meal-list">
+      <!-- Breakfast -->
+      <div class="meal-section">
+        <div class="meal-header">
+          <span class="meal-icon">🍳</span>
+          <span class="meal-label">Breakfast</span>
+          <div class="meal-actions">
+            <button type="button" class="btn surface-btn icon-btn" onclick="document.getElementById('imgBreakfast').click()">📷</button>
+            <input type="file" id="imgBreakfast" accept="image/*" class="hidden meal-img-input" data-meal="breakfast">
+          </div>
+        </div>
+        <img id="previewBreakfast" class="meal-img-preview hidden">
+        <div class="meal-items" id="listBreakfast"></div>
+        <form class="meal-add-form" data-meal="breakfast">
+          <input type="text" class="input meal-add-input" placeholder="Add food item...">
+          <button type="submit" class="btn accent-btn icon-btn">+</button>
+        </form>
+      </div>
+
+      <!-- Snack 1 -->
+      <div class="meal-section">
+        <div class="meal-header">
+          <span class="meal-icon">🍎</span>
+          <span class="meal-label">Snack 1</span>
+          <div class="meal-actions">
+            <button type="button" class="btn surface-btn icon-btn" onclick="document.getElementById('imgSnack1').click()">📷</button>
+            <input type="file" id="imgSnack1" accept="image/*" class="hidden meal-img-input" data-meal="snack1">
+          </div>
+        </div>
+        <img id="previewSnack1" class="meal-img-preview hidden">
+        <div class="meal-items" id="listSnack1"></div>
+        <form class="meal-add-form" data-meal="snack1">
+          <input type="text" class="input meal-add-input" placeholder="Add food item...">
+          <button type="submit" class="btn accent-btn icon-btn">+</button>
+        </form>
+      </div>
+
+      <!-- Lunch -->
+      <div class="meal-section">
+        <div class="meal-header">
+          <span class="meal-icon">🥪</span>
+          <span class="meal-label">Lunch</span>
+          <div class="meal-actions">
+            <button type="button" class="btn surface-btn icon-btn" onclick="document.getElementById('imgLunch').click()">📷</button>
+            <input type="file" id="imgLunch" accept="image/*" class="hidden meal-img-input" data-meal="lunch">
+          </div>
+        </div>
+        <img id="previewLunch" class="meal-img-preview hidden">
+        <div class="meal-items" id="listLunch"></div>
+        <form class="meal-add-form" data-meal="lunch">
+          <input type="text" class="input meal-add-input" placeholder="Add food item...">
+          <button type="submit" class="btn accent-btn icon-btn">+</button>
+        </form>
+      </div>
+
+      <!-- Snack 2 -->
+      <div class="meal-section">
+        <div class="meal-header">
+          <span class="meal-icon">🍌</span>
+          <span class="meal-label">Snack 2</span>
+          <div class="meal-actions">
+            <button type="button" class="btn surface-btn icon-btn" onclick="document.getElementById('imgSnack2').click()">📷</button>
+            <input type="file" id="imgSnack2" accept="image/*" class="hidden meal-img-input" data-meal="snack2">
+          </div>
+        </div>
+        <img id="previewSnack2" class="meal-img-preview hidden">
+        <div class="meal-items" id="listSnack2"></div>
+        <form class="meal-add-form" data-meal="snack2">
+          <input type="text" class="input meal-add-input" placeholder="Add food item...">
+          <button type="submit" class="btn accent-btn icon-btn">+</button>
+        </form>
+      </div>
+
+      <!-- Dinner -->
+      <div class="meal-section">
+        <div class="meal-header">
+          <span class="meal-icon">🍲</span>
+          <span class="meal-label">Dinner</span>
+          <div class="meal-actions">
+            <button type="button" class="btn surface-btn icon-btn" onclick="document.getElementById('imgDinner').click()">📷</button>
+            <input type="file" id="imgDinner" accept="image/*" class="hidden meal-img-input" data-meal="dinner">
+          </div>
+        </div>
+        <img id="previewDinner" class="meal-img-preview hidden">
+        <div class="meal-items" id="listDinner"></div>
+        <form class="meal-add-form" data-meal="dinner">
+          <input type="text" class="input meal-add-input" placeholder="Add food item...">
+          <button type="submit" class="btn accent-btn icon-btn">+</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
   <section class="card">
     <div class="card-head">
       <h2 class="card-title">✨ Daily habits</h2>
@@ -199,6 +299,30 @@
     <div class="row mt-2">
       <button id="waterAdd" class="btn accent-btn flex-1">+250 ml</button>
       <button id="waterSub" class="btn surface-btn">−</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">🍋 Infused Water</h2>
+      <span class="muted small" id="infusedLabel">0 / 1000 ml</span>
+    </div>
+    
+    <div class="form-stack mb-2">
+      <div class="row">
+        <input type="text" id="infusedTypeInput" class="input" placeholder="Flavor/Type (e.g., Lemon)">
+        <input type="number" id="infusedTargetInput" class="input" placeholder="Target" value="1000" style="width: 90px;">
+      </div>
+      <button id="saveInfusedTypeBtn" class="btn surface-btn small-btn">Save Type & Target</button>
+    </div>
+
+    <div class="infused-display">
+      <div class="infused-name" id="infusedNameDisplay">No type set</div>
+      <div class="infused-bar-track"><div id="infusedBar"></div></div>
+      <div class="row mt-2">
+        <button id="infusedAdd" class="btn accent-btn flex-1">+250 ml</button>
+        <button id="infusedSub" class="btn surface-btn">−</button>
+      </div>
     </div>
   </section>
 
@@ -285,6 +409,7 @@
           <button data-filter="water" class="tab">Water</button>
           <button data-filter="symptoms" class="tab">Symptoms</button>
           <button data-filter="cycle" class="tab">Cycle</button>
+          <button data-filter="meals" class="tab">Meals</button>
         </div>
         <div id="recordsList" class="records-list"></div>
       </section>
